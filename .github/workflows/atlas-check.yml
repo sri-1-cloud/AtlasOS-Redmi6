@@ -1,0 +1,49 @@
+name: Atlas Redmi 6 ARM check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/atlas-check.yml'
+permissions:
+  contents: read
+jobs:
+  armv7:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Install cross compiler and emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user cpio
+      - name: Compile and run ARMv7 test
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p root/bin out
+          cat > test.c <<'C'
+          #include <stdio.h>
+          int main(void) {
+              puts("Atlas cereus ARMv7 test passed");
+              return 0;
+          }
+          C
+          arm-linux-gnueabihf-gcc -Wall -Werror -static -Os -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard test.c -o root/bin/atlas-test
+          readelf -hA root/bin/atlas-test > out/architecture.txt
+          grep -Eq 'Machine: +ARM$' out/architecture.txt
+          grep -q 'Tag_CPU_arch: v7$' out/architecture.txt
+          qemu-arm -cpu cortex-a15 root/bin/atlas-test | tee out/result.txt
+          grep -Fxq 'Atlas cereus ARMv7 test passed' out/result.txt
+          (cd root && find . -print0 | cpio --null -o -H newc --owner=0:0) | gzip -n > out/test-only.cpio.gz
+          mkdir verify
+          (cd verify && gzip -dc ../out/test-only.cpio.gz | cpio -id)
+          cmp root/bin/atlas-test verify/bin/atlas-test
+          echo "Diagnostic archive only. No kernel or init. Do not flash." > out/README.txt
+          (cd out && sha256sum test-only.cpio.gz architecture.txt result.txt README.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+          echo "ARMv7 compilation, emulation and archive verification passed. Hardware remains untested." >> "$GITHUB_STEP_SUMMARY"
+      - name: Save diagnostic results
+        uses: actions/upload-artifact@v4
+        with:
+          name: atlas-cereus-check
+          path: out/
+          retention-days: 3
+          if-no-files-found: error

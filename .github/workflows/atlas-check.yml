@@ -41,7 +41,7 @@ jobs:
           (cd out && sha256sum test-only.cpio.gz architecture.txt result.txt README.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
           echo "ARMv7 compilation, emulation and archive verification passed. Hardware remains untested." >> "$GITHUB_STEP_SUMMARY"
       - name: Save diagnostic results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: atlas-cereus-check
           path: out/
